@@ -1,0 +1,372 @@
+<!-- Animated "O" Reveal — playful, logo-free animation (voice + personalities + multilingual custom lines)
+Single-file HTML that animates a big playful letter "O" (no logo required).
+Features added in this version:
+- Text-to-Speech (Web Speech API): "Speak" a short line with selectable voice and volume.
+- Multilanguage support: choose a language filter and the voice list will show voices for that locale (falls back to all voices).
+- Custom text input: type an exact sentence (any language) and press "Speak Custom" to have O say it using the selected voice/language.
+- Quick sample phrases for each supported language to try instantly.
+- "Sing" action: simple WebAudio melody + lyric speak.
+- Personality selector (shy, bold, sleepy) that changes animation parameters, speech pitch/rate, particle counts, eye positions and color/behavior.
+- UI controls: Play / Pause / Reset / Speak / Sing / Speak Custom / Download PNG + voice, language and personality selectors.
+
+Author: Assistant — tailored for Gomolemo (use brand colors in :root).
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Playful Animated "O" — Gomolemo (multilingual + custom)</title>
+  <style>
+    :root{
+      --bg:#071023;
+      --light-blue:#a8d8ff;
+      --rose-pink:#ffb3c6;
+      --light-green:#c9f7d6;
+      --accent:var(--light-blue);
+      --accent2:var(--rose-pink);
+      --accent3:var(--light-green);
+      --size:min(46vmin,520px);
+      --duration:1200ms;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#03101a);font-family:Perpetua, 'Segoe UI', system-ui, -apple-system;color:#e6f0ff;display:grid;place-items:center}
+    .wrap{width:calc(var(--size) + 64px);padding:22px;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);box-shadow:0 10px 40px rgba(0,0,0,0.6);display:grid;gap:12px;place-items:center}
+
+    /* SVG container */
+    .play-area{width:var(--size);height:var(--size);display:grid;place-items:center;position:relative;overflow:visible}
+    svg{width:100%;height:100%;overflow:visible}
+
+    /* The big 'O' stroke */
+    .o-stroke{fill:none;stroke:var(--accent);stroke-width:18;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 12px 30px rgba(0,0,0,0.7))}
+    .o-fill{fill:rgba(255,255,255,0.02)}
+
+    /* eyes */
+    .eye{fill:#fff}
+    .pupil{fill:#00121a}
+
+    /* playful mouth */
+    .smile{fill:none;stroke:rgba(255,255,255,0.9);stroke-width:4;stroke-linecap:round}
+
+    /* small sparkle */
+    .spark{opacity:0;transform-origin:center;}
+
+    /* Animations */
+    @keyframes floaty {
+      0%{transform:translateY(0) rotate(0deg)}
+      50%{transform:translateY(-8px) rotate(2.2deg)}
+      100%{transform:translateY(0) rotate(0deg)}
+    }
+    @keyframes wiggle {
+      0%{transform:scale(1)}
+      30%{transform:scale(1.04) rotate(-3deg)}
+      60%{transform:scale(0.96) rotate(4deg)}
+      100%{transform:scale(1)}
+    }
+
+    .float{animation:floaty 3.2s ease-in-out infinite}
+    .wiggle{animation:wiggle 800ms cubic-bezier(.2,.9,.3,1) forwards}
+
+    /* controls */
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+    button, select, input[type=range], textarea{background:transparent;border:1px solid rgba(255,255,255,0.08);padding:8px 12px;border-radius:10px;color:inherit;cursor:pointer;font-weight:700}
+    textarea{min-width:260px;min-height:48px;padding:10px;resize:vertical}
+    button.primary{background:linear-gradient(90deg,var(--light-blue),var(--rose-pink));color:#042431;border:none}
+    .control-row{display:flex;gap:8px;align-items:center}
+    small.hint{opacity:.7}
+
+    /* personalities */
+    .meta{display:flex;gap:10px;align-items:center}
+    label{font-size:13px}
+
+    .samples{display:flex;gap:8px;flex-wrap:wrap}
+    .sample-btn{font-size:13px;padding:6px 8px;border-radius:8px}
+
+    /* responsive */
+    @media (max-width:520px){:root{--size:86vmin}.wrap{padding:12px;gap:8px} textarea{min-width:200px}}
+  </style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-label="Playful O animation with voice, multilang and custom lines">
+    <div class="play-area" id="playArea">
+      <!-- SVG: playful 'O' with eyes and mouth. We animate via JS/CSS. -->
+      <svg viewBox="0 0 400 400" id="svgRoot" role="img" aria-labelledby="title desc">
+        <title id="title">Playful animated letter O</title>
+        <desc id="desc">An animated circular O with eyes that follow the cursor and particle bursts on click. Works with personalities and speech.</desc>
+
+        <!-- Outer soft fill for subtle glow -->
+        <circle cx="200" cy="200" r="158" class="o-fill" id="oFill"/>
+
+        <!-- main O stroke (we keep it as path to allow morphing) -->
+        <path id="oPath" class="o-stroke" d="M200,42 C294,42 354,108 354,200 C354,292 294,358 200,358 C106,358 46,292 46,200 C46,108 106,42 200,42 Z" />
+
+        <!-- Eyes group -->
+        <g id="eyes" transform="translate(0,0)">
+          <ellipse id="eyeL" class="eye" cx="140" cy="170" rx="30" ry="22"></ellipse>
+          <ellipse id="eyeR" class="eye" cx="260" cy="170" rx="30" ry="22"></ellipse>
+          <circle id="pL" class="pupil" cx="140" cy="170" r="10"></circle>
+          <circle id="pR" class="pupil" cx="260" cy="170" r="10"></circle>
+        </g>
+
+        <!-- playful smile -->
+        <path id="smile" class="smile" d="M150 240 Q200 280 250 240" stroke-linejoin="round" stroke-linecap="round"></path>
+
+        <!-- tiny sparkles (we'll animate opacity via JS when bursting) -->
+        <g id="sparks">
+          <circle class="spark" cx="50" cy="50" r="4"></circle>
+          <circle class="spark" cx="350" cy="70" r="3"></circle>
+          <circle class="spark" cx="320" cy="320" r="3.5"></circle>
+          <circle class="spark" cx="80" cy="320" r="2.5"></circle>
+        </g>
+      </svg>
+
+      <!-- Canvas for particles (covers same area) -->
+      <canvas id="particleCanvas" width="400" height="400" style="position:absolute;left:0;top:0;pointer-events:none"></canvas>
+    </div>
+
+    <div style="text-align:center">
+      <div style="font-size:20px;font-weight:800">Playful Animated "O"</div>
+      <div style="font-size:13px;color:var(--accent3);">No logo needed — the letter O becomes a character. Move your mouse or tap, then click to burst confetti! Try Speak or Sing, and pick a personality and language. Type or paste a custom sentence and press "Speak Custom".</div>
+    </div>
+
+    <div class="controls">
+      <div class="control-row">
+        <button id="playBtn" class="primary">Play</button>
+        <button id="pauseBtn">Pause</button>
+        <button id="resetBtn">Reset</button>
+        <button id="downloadBtn">Download PNG</button>
+      </div>
+
+      <div class="control-row">
+        <label for="langSelect">Language:</label>
+        <select id="langSelect">
+          <option value="all">All</option>
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="pt">Portuguese</option>
+          <option value="zu">Zulu</option>
+          <option value="xh">Xhosa</option>
+        </select>
+        <label for="voiceSelect">Voice:</label>
+        <select id="voiceSelect"></select>
+        <label for="volRange">Vol:</label>
+        <input id="volRange" type="range" min="0" max="1" step="0.01" value="0.9" />
+        <button id="speakBtn">Speak</button>
+        <button id="singBtn">Sing</button>
+      </div>
+
+      <div class="control-row">
+        <label for="personality">Personality:</label>
+        <select id="personality">
+          <option value="bold">Bold</option>
+          <option value="shy">Shy</option>
+          <option value="sleepy">Sleepy</option>
+        </select>
+        <small class="hint">Try each — they change voice + movement + particles.</small>
+      </div>
+
+      <div class="control-row" style="flex-direction:column;align-items:center;">
+        <label for="customText" style="font-weight:700">Custom sentence (type/paste any language):</label>
+        <textarea id="customText" placeholder="Type the exact sentence you want O to say..."></textarea>
+        <div style="display:flex;gap:8px;margin-top:6px;align-items:center">
+          <button id="speakCustomBtn" class="primary">Speak Custom</button>
+          <div class="samples">
+            <button class="sample-btn" data-lang="en">Hi, I'm O!</button>
+            <button class="sample-btn" data-lang="es">¡Hola! Soy O.</button>
+            <button class="sample-btn" data-lang="fr">Salut, je suis O.</button>
+            <button class="sample-btn" data-lang="pt">Olá, eu sou O.</button>
+            <button class="sample-btn" data-lang="zu">Sawubona, ngingu O.</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Elements
+    const svgRoot = document.getElementById('svgRoot');
+    const oPath = document.getElementById('oPath');
+    const oFill = document.getElementById('oFill');
+    const eyeL = document.getElementById('eyeL');
+    const eyeR = document.getElementById('eyeR');
+    const pL = document.getElementById('pL');
+    const pR = document.getElementById('pR');
+    const playBtn = document.getElementById('playBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const playArea = document.getElementById('playArea');
+    const particleCanvas = document.getElementById('particleCanvas');
+    const ctx = particleCanvas.getContext('2d');
+
+    const langSelect = document.getElementById('langSelect');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const volRange = document.getElementById('volRange');
+    const speakBtn = document.getElementById('speakBtn');
+    const singBtn = document.getElementById('singBtn');
+    const personalitySelect = document.getElementById('personality');
+    const customText = document.getElementById('customText');
+    const speakCustomBtn = document.getElementById('speakCustomBtn');
+    const sampleBtns = document.querySelectorAll('.sample-btn');
+
+    // State
+    let running = false;
+    let wiggleTimeout = null;
+    let currentPersonality = 'bold';
+    let voices = [];
+
+    // Personality presets
+    const personalities = {
+      bold: {rate:1.2, pitch:1.4, volume:1, particles:36, wiggleFreq:1500, eyeOffsetY:0, stroke: getCSS('--light-blue'), fill: 'rgba(168,216,255,0.04)', floatDuration:3200},
+      shy: {rate:0.9, pitch:0.85, volume:0.6, particles:12, wiggleFreq:3000, eyeOffsetY:6, stroke: getCSS('--rose-pink'), fill: 'rgba(255,179,198,0.03)', floatDuration:4200},
+      sleepy: {rate:0.75, pitch:0.6, volume:0.5, particles:10, wiggleFreq:4200, eyeOffsetY:10, stroke: getCSS('--light-green'), fill: 'rgba(201,247,214,0.03)', floatDuration:6400}
+    };
+
+    function getCSS(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+    // Utility: map screen coordinates to SVG coordinates
+    function screenToSvgPoint(x, y){
+      const pt = svgRoot.createSVGPoint();
+      pt.x = x; pt.y = y;
+      return pt.matrixTransform(svgRoot.getScreenCTM().inverse());
+    }
+
+    // Eye follow logic
+    function onPointerMove(e){
+      const p = screenToSvgPoint(e.clientX || (e.touches && e.touches[0].clientX) || 0, e.clientY || (e.touches && e.touches[0].clientY) || 0);
+      const left = {x:140, y:170 + personalities[currentPersonality].eyeOffsetY};
+      const right = {x:260, y:170 + personalities[currentPersonality].eyeOffsetY};
+      function setPupil(center, pupil){
+        const dx = p.x - center.x;
+        const dy = p.y - center.y;
+        const angle = Math.atan2(dy, dx);
+        const max = 7; // pupil move radius
+        const px = center.x + Math.cos(angle) * Math.min(max, Math.hypot(dx,dy));
+        const py = center.y + Math.sin(angle) * Math.min(max, Math.hypot(dx,dy));
+        pupil.setAttribute('cx', px);
+        pupil.setAttribute('cy', py);
+      }
+      setPupil(left, pL);
+      setPupil(right, pR);
+    }
+
+    // Play/pause/reset
+    function play(){ if(running) return; running = true; svgRoot.classList.add('float'); startColorCycle(); scheduleWiggle(); }
+    function pause(){ running = false; svgRoot.classList.remove('float'); stopColorCycle(); if(wiggleTimeout) clearTimeout(wiggleTimeout); }
+    function reset(){ pause(); pL.setAttribute('cx',140); pL.setAttribute('cy',170); pR.setAttribute('cx',260); pR.setAttribute('cy',170); oPath.style.stroke = ''; oFill.setAttribute('fill','rgba(255,255,255,0.02)'); particles = []; clearCanvas(); }
+
+    // Wiggle
+    function wiggleOnce(){ oPath.classList.add('wiggle'); setTimeout(()=>{ oPath.classList.remove('wiggle'); }, 900); }
+    function scheduleWiggle(){ const freq = personalities[currentPersonality].wiggleFreq || 2000; const next = freq + Math.random()*freq; wiggleTimeout = setTimeout(()=>{ wiggleOnce(); if(running) scheduleWiggle(); }, next); }
+
+    // Color cycle
+    let colorTimer = null;
+    function startColorCycle(){ stopColorCycle(); const stroke = personalities[currentPersonality].stroke || getCSS('--light-blue'); const fill = personalities[currentPersonality].fill || 'rgba(255,255,255,0.02)'; oPath.style.transition = 'stroke 700ms ease'; oPath.style.stroke = stroke; oFill.setAttribute('fill', fill); colorTimer = setInterval(()=>{ oPath.style.strokeWidth = 22; setTimeout(()=> oPath.style.strokeWidth = 18, 200); }, 1400); }
+    function stopColorCycle(){ if(colorTimer) { clearInterval(colorTimer); colorTimer = null; } }
+
+    // Particles
+    let particles = [];
+    function emitParticles(x,y,count){ const c = count || personalities[currentPersonality].particles || 20; for(let i=0;i<c;i++){ particles.push({ x, y, vx: (Math.random()-0.5)*8, vy: (Math.random()-2)*6 - 2, life: 60 + Math.random()*40, color: [getCSS('--light-blue'), getCSS('--rose-pink'), getCSS('--light-green')][Math.floor(Math.random()*3)] }); } }
+    function updateParticles(){ const w = particleCanvas.width; const h = particleCanvas.height; for(let i=particles.length-1;i>=0;i--){ const p = particles[i]; p.vy += 0.15; p.x += p.vx; p.y += p.vy; p.life -= 1; if(p.life <= 0 || p.y > h + 20 || p.x < -20 || p.x > w + 20) particles.splice(i,1); } }
+    function drawParticles(){ ctx.clearRect(0,0,particleCanvas.width, particleCanvas.height); for(const p of particles){ ctx.beginPath(); ctx.globalAlpha = Math.max(0, p.life / 90); ctx.fillStyle = p.color; ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill(); } ctx.globalAlpha = 1; }
+    function clearCanvas(){ ctx.clearRect(0,0,particleCanvas.width, particleCanvas.height); }
+
+    // Animation loop
+    function tick(){ updateParticles(); drawParticles(); requestAnimationFrame(tick); }
+    tick();
+
+    // Click to burst
+    playArea.addEventListener('click', (e)=>{ const p = screenToSvgPoint(e.clientX, e.clientY); emitParticles(p.x, p.y, personalities[currentPersonality].particles); wiggleOnce(); });
+
+    // Resize canvas
+    function resizeCanvas(){ const rect = svgRoot.getBoundingClientRect(); const dpr = window.devicePixelRatio || 1; const parentRect = playArea.getBoundingClientRect(); particleCanvas.style.left = parentRect.left + 'px'; particleCanvas.style.top = parentRect.top + 'px'; particleCanvas.width = 400 * dpr; particleCanvas.height = 400 * dpr; particleCanvas.style.width = rect.width + 'px'; particleCanvas.style.height = rect.height + 'px'; ctx.setTransform(dpr,0,0,dpr,0,0); }
+    window.addEventListener('resize', resizeCanvas); window.addEventListener('load', resizeCanvas);
+
+    // Buttons
+    playBtn.addEventListener('click', ()=>{ play(); }); pauseBtn.addEventListener('click', ()=>{ pause(); }); resetBtn.addEventListener('click', ()=>{ reset(); });
+    document.addEventListener('keydown', (e)=>{ if(e.code === 'Space'){ e.preventDefault(); if(running) pause(); else play(); } if(e.key.toLowerCase() === 'r'){ reset(); } });
+    window.addEventListener('pointermove', onPointerMove); window.addEventListener('touchmove', onPointerMove, {passive:true});
+
+    // Download
+    downloadBtn.addEventListener('click', async ()=>{ const svgData = new XMLSerializer().serializeToString(svgRoot); const blob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'}); const url = URL.createObjectURL(blob); const img = new Image(); img.onload = function(){ const c = document.createElement('canvas'); c.width = 1200; c.height = 1200; const cc = c.getContext('2d'); cc.fillStyle = getCSS('--bg') || '#071023'; cc.fillRect(0,0,c.width,c.height); cc.drawImage(img, 0, 0, c.width, c.height); c.toBlob(function(b){ const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'playful-O.png'; a.click(); URL.revokeObjectURL(url); }); }; img.onerror = ()=>{ alert('Download failed — try using the Play/Pause buttons before downloading.'); }; img.src = url; });
+
+    // === Speech & multilingual support ===
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null; function ensureAudio(){ if(!audioCtx) audioCtx = new AudioContext(); }
+
+    // Web Speech voices
+    function loadVoices(){ voices = speechSynthesis.getVoices(); // store full list
+      populateVoiceList(); }
+    function populateVoiceList(){ const langFilter = langSelect.value; voiceSelect.innerHTML = ''; let filtered = voices.slice(); if(langFilter && langFilter !== 'all'){ filtered = voices.filter(v=> v.lang && v.lang.toLowerCase().startsWith(langFilter)); }
+      if(filtered.length === 0) filtered = voices.slice(); // fallback
+      filtered.forEach((v,i)=>{ const opt = document.createElement('option'); opt.value = voices.indexOf(v); opt.textContent = `${v.name} — ${v.lang}`; voiceSelect.appendChild(opt); }); }
+    loadVoices(); speechSynthesis.onvoiceschanged = loadVoices;
+
+    function speak(text, opts={}){
+      if(!('speechSynthesis' in window)) { alert('Speech synthesis not supported in this browser.'); return; }
+      const u = new SpeechSynthesisUtterance(text);
+      const p = personalities[currentPersonality] || personalities.bold;
+      u.rate = (opts.rate !== undefined) ? opts.rate : p.rate;
+      u.pitch = (opts.pitch !== undefined) ? opts.pitch : p.pitch;
+      u.volume = (opts.volume !== undefined) ? opts.volume : (p.volume * parseFloat(volRange.value));
+      const vIndex = parseInt(voiceSelect.value||0,10);
+      if(voices[vIndex]) u.voice = voices[vIndex];
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
+
+    // Quick speak (personality lines)
+    speakBtn.addEventListener('click', ()=>{
+      const lines = { bold: 'Hey! I\'m O, ready to make things pop!', shy: 'Oh— hi. I hope you like this...', sleepy: '...zzZ... I\'m awake-ish. Hello.' };
+      speak(lines[currentPersonality] || lines.bold);
+      emitParticles(200,160, personalities[currentPersonality].particles);
+      wiggleOnce();
+    });
+
+    // Speak custom
+    speakCustomBtn.addEventListener('click', ()=>{
+      const txt = customText.value.trim();
+      if(!txt){ alert('Please type the exact sentence you want O to say.'); return; }
+      speak(txt, {});
+      emitParticles(200,150, Math.max(8, Math.floor(personalities[currentPersonality].particles/2)));
+      wiggleOnce();
+    });
+
+    // Sample buttons: populate textarea and speak in that language
+    sampleBtns.forEach(b=>{ b.addEventListener('click', (e)=>{
+      const lang = e.currentTarget.getAttribute('data-lang');
+      const samples = { en: 'Hi, I\'m O!', es: '¡Hola! Soy O.', fr: 'Salut, je suis O.', pt: 'Olá, eu sou O.', zu: 'Sawubona, ngingu O.' };
+      const s = samples[lang] || samples.en; customText.value = s;
+      // set language filter to help pick correct voice
+      langSelect.value = lang; populateVoiceList();
+      // speak immediately
+      speak(s, {});
+      emitParticles(200,150,12); wiggleOnce();
+    })});
+
+    // Repopulate voices when language changes
+    langSelect.addEventListener('change', ()=>{ populateVoiceList(); });
+
+    // === Sing implementation (same as before) ===
+    const notes = { 'C4':261.63,'D4':293.66,'E4':329.63,'F4':349.23,'G4':392.00,'A4':440.00,'B4':493.88,'C5':523.25 };
+    const melody = [ ['E4',200], ['G4',200], ['C5',300], ['G4',200], ['E4',200], ['D4',200] ];
+    function playTone(freq, duration, when){ ensureAudio(); const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = freq; g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); o.start(when); g.gain.linearRampToValueAtTime(0.14, when + 0.002); g.gain.linearRampToValueAtTime(0.0, when + duration/1000 - 0.02); o.stop(when + duration/1000); }
+    function sing(){ if(!AudioContext) { speak('♫ I am O, hi! ♫'); return; } ensureAudio(); const now = audioCtx.currentTime + 0.05; let t = now; const speedMult = currentPersonality === 'bold' ? 0.85 : currentPersonality === 'shy' ? 1.15 : 1.3; for(const [n,d] of melody){ const f = notes[n] || 330; playTone(f, d*speedMult, t); t += (d*speedMult)/1000; } if(currentPersonality === 'bold'){ playTone(660, 160, t); t += 0.16; playTone(880, 120, t); t += 0.12; } setTimeout(()=>{ const lyrics = { bold: 'I\'m O — bold and brilliant!', shy: 'Um... that was me singing...', sleepy: 'Huh? Did I sing? Zzz.' }; speak(lyrics[currentPersonality]); }, (t - now) * 1000 + 80); emitParticles(200,130, personalities[currentPersonality].particles * 1.2); wiggleOnce(); }
+    singBtn.addEventListener('click', ()=>{ sing(); });
+
+    // Personality selector
+    personalitySelect.addEventListener('change', (e)=>{
+      currentPersonality = e.target.value;
+      const p = personalities[currentPersonality];
+      oPath.style.stroke = p.stroke; oFill.setAttribute('fill', p.fill); svgRoot.style.animationDuration = (p.floatDuration || 3200) + 'ms'; const eyeOffset = p.eyeOffsetY || 0; eyeL.setAttribute('cy', 170 + eyeOffset); eyeR.setAttribute('cy', 170 + eyeOffset); volRange.value = p.volume; emitParticles(200,150, Math.max(6, Math.floor(p.particles / 2)));
+    });
+
+    // Initial setup
+    personalitySelect.value = 'bold'; personalitySelect.dispatchEvent(new Event('change'));
+    oPath.style.stroke = getCSS('--light-blue');
+
+    // Auto-play intro
+    setTimeout(()=>{ play(); emitParticles(200,200); setTimeout(()=> emitParticles(200,160), 350); }, 350);
+  </script>
+</body>
+</html>
